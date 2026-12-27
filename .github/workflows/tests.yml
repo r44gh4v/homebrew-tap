@@ -1,0 +1,27 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  cask:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      # Also checks out this repository and trusts the tap.
+      - uses: Homebrew/actions/setup-homebrew@adc387859055a3361ce97cd8b835d79563269a3f # 2026.12.21.1
+        with:
+          stable: true # the Homebrew release users have, not its development branch
+
+      - name: Check the cask
+        run: |
+          if [ -f Casks/claudecodetoys.rb ]; then
+            bash .github/check-cask.sh
+          else
+            echo "No cask yet: it is created after the first release."
+          fi

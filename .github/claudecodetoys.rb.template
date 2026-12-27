@@ -1,0 +1,38 @@
+# Written by the "Update cask" workflow. Edit .github/claudecodetoys.rb.template, not this copy.
+cask "claudecodetoys" do
+  version "__VERSION__"
+  sha256 "__SHA256__"
+
+  url "https://github.com/r44gh4v/ClaudeCodeToys/releases/download/v#{version}/ClaudeCodeToys_#{version}_macos_universal.dmg"
+  name "ClaudeCodeToys"
+  desc "Independent desktop toolbox for Claude Code"
+  homepage "https://github.com/r44gh4v/ClaudeCodeToys"
+
+  livecheck do
+    url :url
+    strategy :github_latest
+  end
+
+  depends_on macos: :ventura
+
+  app "ClaudeCodeToys.app"
+
+  uninstall quit: "io.github.r44gh4v.claudecodetoys"
+
+  zap trash: [
+    "~/Library/Application Support/io.github.r44gh4v.claudecodetoys",
+    "~/Library/Caches/io.github.r44gh4v.claudecodetoys",
+    "~/Library/HTTPStorages/io.github.r44gh4v.claudecodetoys",
+    "~/Library/HTTPStorages/io.github.r44gh4v.claudecodetoys.binarycookies",
+    "~/Library/Logs/io.github.r44gh4v.claudecodetoys",
+    "~/Library/Preferences/io.github.r44gh4v.claudecodetoys.plist",
+    "~/Library/Saved Application State/io.github.r44gh4v.claudecodetoys.savedState",
+    "~/Library/WebKit/io.github.r44gh4v.claudecodetoys",
+  ]
+
+  caveats <<~EOS
+    ClaudeCodeToys is not notarised by Apple. After installing, and again after
+    every update, macOS blocks the first start. To allow it, open System
+    Settings, Privacy & Security, and click Open Anyway.
+  EOS
+end
