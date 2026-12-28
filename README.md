@@ -43,7 +43,8 @@ Only do this if you trust this project. With the GitHub command line tool (`gh`,
 that the installed download was built by this project:
 
 ```sh
-gh attestation verify "$(brew --cache --cask r44gh4v/tap/claudecodetoys)" --repo r44gh4v/ClaudeCodeToys
+gh attestation verify "$(brew --cache --cask r44gh4v/tap/claudecodetoys)" --repo r44gh4v/ClaudeCodeToys \
+  --signer-workflow r44gh4v/ClaudeCodeToys/.github/workflows/release.yml
 ```
 
 Homebrew does not support third-party taps. Report problems
