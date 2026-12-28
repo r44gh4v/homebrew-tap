@@ -9,6 +9,31 @@ permissions:
   contents: read
 
 jobs:
+  scripts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Lint the scripts
+        run: shellcheck .github/*.sh
+
+      - name: Test the release check
+        run: bash .github/test-find-release.sh
+
+      # The test above stands in for gh, so ask the real one whether it knows the options.
+      - name: Check that gh knows the verification options
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          help=$(gh attestation verify --help)
+          for option in --repo --cert-identity --source-ref --source-digest --signer-digest --deny-self-hosted-runners; do
+            grep -qE -e "$option( |\[)" <<< "$help" || { echo "::error::gh attestation verify has no $option"; exit 1; }
+          done
+
   cask:
     runs-on: macos-26
     timeout-minutes: 30

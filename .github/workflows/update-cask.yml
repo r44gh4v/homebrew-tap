@@ -63,6 +63,8 @@ jobs:
 
   publish:
     needs: [find, try]
+    # A run started by hand on another branch would push that branch's commits to main.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
