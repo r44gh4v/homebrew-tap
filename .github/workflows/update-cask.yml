@@ -1,5 +1,10 @@
-# Copies the latest published release of the app into Casks/. Uses only this
-# repository's own GITHUB_TOKEN; the app's release is public.
+# Copies the latest published release of the app into Casks/, once a day.
+#
+# Three jobs, so that the one that can write to this repository never runs anything that came
+# with the release:
+#   find     checks the release's files and says what the cask should offer; runs none of them
+#   try      installs, opens and removes the app on a throwaway Mac, with a token that only reads
+#   publish  writes the cask from what "find" checked, not from what "try" left behind, and pushes
 name: Update cask
 
 on:
@@ -8,7 +13,7 @@ on:
     - cron: "23 5 * * *"
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: update-cask
@@ -18,62 +23,66 @@ env:
   APP_REPO: r44gh4v/ClaudeCodeToys
 
 jobs:
-  update:
+  find:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      changed: ${{ steps.release.outputs.changed }}
+      version: ${{ steps.release.outputs.version }}
+      sha256: ${{ steps.release.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the latest release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/find-release.sh
+
+  try:
+    needs: find
+    if: needs.find.outputs.changed == 'true'
     runs-on: macos-26
     timeout-minutes: 30
     steps:
+      # Also checks out this repository and trusts the tap.
       - uses: Homebrew/actions/setup-homebrew@adc387859055a3361ce97cd8b835d79563269a3f # 2026.12.21.1
         with:
           stable: true # the Homebrew release users have, not its development branch
 
-      - name: Write the cask from the latest release
-        id: cask
+      - name: Write the cask
         env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          if ! tag=$(gh api "repos/$APP_REPO/releases/latest" --jq .tag_name 2>"$RUNNER_TEMP/err"); then
-            if grep -q "HTTP 404" "$RUNNER_TEMP/err"; then
-              echo "No published release yet."
-              exit 0
-            fi
-            cat "$RUNNER_TEMP/err"
-            exit 1
-          fi
-          version="${tag#v}"
-          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::Unexpected tag: $tag"
-            exit 1
-          fi
-          dmg="ClaudeCodeToys_${version}_macos_universal.dmg"
-          dir="$RUNNER_TEMP/release"
-          mkdir -p "$dir"
-          gh release download "$tag" -R "$APP_REPO" -p "$dmg" -p SHA256SUMS -D "$dir"
-          sha=$(shasum -a 256 "$dir/$dmg" | cut -d' ' -f1)
-          grep -Eq "^${sha} [ *]${dmg}$" "$dir/SHA256SUMS"
-          gh attestation verify "$dir/$dmg" --repo "$APP_REPO" \
-            --signer-workflow "$APP_REPO/.github/workflows/release.yml"
-          mkdir -p Casks
-          sed -e "s|__VERSION__|$version|" -e "s|__SHA256__|$sha|" \
-            .github/claudecodetoys.rb.template > Casks/claudecodetoys.rb
-          if [ -n "$(git status --porcelain Casks)" ]; then
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-            echo "version=$version" >> "$GITHUB_OUTPUT"
-          fi
+          VERSION: ${{ needs.find.outputs.version }}
+          SHA256: ${{ needs.find.outputs.sha256 }}
+        run: bash .github/write-cask.sh "$VERSION" "$SHA256"
 
       - name: Check the cask
-        if: steps.cask.outputs.changed == 'true'
         run: bash .github/check-cask.sh
 
-      - name: Commit and push
-        if: steps.cask.outputs.changed == 'true'
+  publish:
+    needs: [find, try]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Write, commit and push the cask
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.cask.outputs.version }}
+          VERSION: ${{ needs.find.outputs.version }}
+          SHA256: ${{ needs.find.outputs.sha256 }}
         run: |
           set -euo pipefail
+          bash .github/write-cask.sh "$VERSION" "$SHA256"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add Casks/claudecodetoys.rb
           git commit -m "claudecodetoys $VERSION"
+          # Refused when main has moved meanwhile: the next run tries again.
           git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:main
